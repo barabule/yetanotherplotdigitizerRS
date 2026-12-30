@@ -10,6 +10,7 @@ use crate::state::AppState;
 pub struct PanelStyle {
     pub bg_rgba: [u8; 4],
     pub border_rgba: [u8; 4],
+    pub text_rgb: [u8; 3],
     pub border_width: f32,
     pub corner_radius: f32,
     pub inner_margin: i8,
@@ -18,10 +19,20 @@ pub struct PanelStyle {
 pub const PANEL_STYLE: PanelStyle = PanelStyle {
     bg_rgba: [72, 76, 86, 215],
     border_rgba: [120, 126, 138, 160],
+    text_rgb: [240, 242, 246],
     border_width: 1.0,
     corner_radius: 8.0,
     inner_margin: 10,
 };
+
+pub fn apply_panel_text_style(ctx: &egui::Context) {
+    let [tr, tg, tb] = PANEL_STYLE.text_rgb;
+    let text_col = egui::Color32::from_rgb(tr, tg, tb);
+    ctx.style_mut(|style| {
+        style.visuals.widgets.noninteractive.fg_stroke.color = text_col;
+        style.visuals.widgets.inactive.fg_stroke.color = text_col;
+    });
+}
 
 pub fn floating_panel_frame(ctx: &egui::Context) -> egui::Frame {
     let [r, g, b, a] = PANEL_STYLE.bg_rgba;
@@ -336,6 +347,7 @@ pub fn render_sidebar(
         ui.separator();
 
         if let Some(cd) = state.all_curves.get_mut(state.edited_curve_id) {
+            ui.label("Curve name");
             let name_resp = ui.add(
                 egui::TextEdit::singleline(&mut bufs.curve_name_buf)
                     .desired_width(f32::INFINITY),

@@ -9,7 +9,10 @@ use crate::image_io::{
     upload_image_texture,
 };
 use crate::state::{AppState, default_scale_markers, detect_dominant_bg, make_bg_palettes};
-use crate::ui::{SidebarAction, UiBuffers, floating_panel_frame, render_bottombar, render_sidebar};
+use crate::ui::{
+    SidebarAction, UiBuffers, apply_panel_text_style, floating_panel_frame, render_bottombar,
+    render_sidebar,
+};
 
 const DEFAULT_IMAGE_BYTES: &[u8] = include_bytes!("../assets/example_raster_plot.jpg");
 
@@ -223,6 +226,7 @@ impl eframe::App for PlotDigitizerApp {
             });
 
         let screen_rect = ctx.screen_rect();
+        apply_panel_text_style(ctx);
         let panel_frame = floating_panel_frame(ctx);
         let bottom_bar_w = 500.0_f32.min((screen_rect.width() - 20.0).max(200.0));
         let sidebar_w = 244.0;
