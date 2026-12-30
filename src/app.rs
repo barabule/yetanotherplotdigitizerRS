@@ -5,16 +5,18 @@ use eframe::egui;
 use crate::canvas::{CanvasInteraction, render_canvas_contents};
 use crate::curves::{CurveData, CurveType, Vec2, overlap_x_bounds};
 use crate::image_io::{
-    DecodedImage, decode_image_bytes, load_image_from_path, open_image_dialog,
-    paste_clipboard_image, upload_image_texture,
+    DecodedImage, decode_image_bytes, load_image_from_path, paste_clipboard_image,
+    upload_image_texture,
 };
 use crate::state::{AppState, default_scale_markers, detect_dominant_bg, make_bg_palettes};
+use crate::ui::{SidebarAction, UiBuffers, render_bottombar, render_sidebar};
 
 const DEFAULT_IMAGE_BYTES: &[u8] = include_bytes!("../julia/assets/example_raster_plot.jpg");
 
 pub struct PlotDigitizerApp {
     pub state: AppState,
     pub canvas: CanvasInteraction,
+    pub ui_bufs: UiBuffers,
     pub texture: Option<egui::TextureHandle>,
     pub last_canvas_size: egui::Vec2,
     pub needs_fit: bool,
@@ -28,6 +30,7 @@ impl PlotDigitizerApp {
             height: 480,
         });
         let state = AppState::new(decoded.rgba, decoded.width, decoded.height);
+        let ui_bufs = UiBuffers::from_state(&state);
         let texture = Some(upload_image_texture(
             &cc.egui_ctx,
             &state.img_rgba,
@@ -38,6 +41,7 @@ impl PlotDigitizerApp {
         Self {
             state,
             canvas: CanvasInteraction::new(1000),
+            ui_bufs,
             texture,
             last_canvas_size: egui::Vec2::ZERO,
             needs_fit: true,
@@ -90,6 +94,7 @@ impl PlotDigitizerApp {
         self.state.sync_x_img = [lo, hi];
         self.state.export_folder = export_folder;
         self.state.status_text = format!("Loaded {label} ({}x{})", self.state.img_w, self.state.img_h);
+        self.ui_bufs.sync_all(&mut self.state);
     }
 
     pub fn load_image_file(&mut self, ctx: &egui::Context, path: &std::path::Path) {
@@ -196,7 +201,7 @@ impl PlotDigitizerApp {
             self.toggle_invert_bg(ctx);
         }
         if res.sync_ui_dirty {
-            self.state.clamp_sync_bounds();
+            self.ui_bufs.sync_export(&mut self.state);
         }
     }
 }
@@ -214,29 +219,23 @@ impl eframe::App for PlotDigitizerApp {
         egui::TopBottomPanel::bottom("bottom_bar")
             .exact_height(148.0)
             .show(ctx, |ui| {
-                ui.centered_and_justified(|ui| {
-                    ui.label(format!("Status: {}", self.state.status_text));
-                });
+                render_bottombar(
+                    ui,
+                    &mut self.state,
+                    &mut self.ui_bufs,
+                    &mut self.canvas.preview_export,
+                );
             });
 
         egui::SidePanel::right("sidebar")
             .exact_width(260.0)
             .resizable(false)
             .show(ctx, |ui| {
-                ui.heading("Image");
-                ui.separator();
-                if ui.button("Open Image...").clicked() {
-                    let dir = self.state.export_folder.as_deref();
-                    if let Some(path) = open_image_dialog(dir) {
-                        self.load_image_file(ctx, &path);
-                    }
-                }
-                if ui.button("Paste Image (Ctrl+V)").clicked() {
-                    self.paste_clipboard(ctx);
-                }
-                let mut inv = self.state.invert_bg;
-                if ui.checkbox(&mut inv, "Invert image (b)").changed() {
-                    self.toggle_invert_bg(ctx);
+                match render_sidebar(ui, &mut self.state, &mut self.ui_bufs) {
+                    SidebarAction::None => {}
+                    SidebarAction::OpenImage(path) => self.load_image_file(ctx, &path),
+                    SidebarAction::PasteClipboard => self.paste_clipboard(ctx),
+                    SidebarAction::ToggleInvertBg => self.toggle_invert_bg(ctx),
                 }
             });
 

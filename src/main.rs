@@ -4,6 +4,7 @@ mod curves;
 mod export;
 mod image_io;
 mod state;
+mod ui;
 
 use eframe::egui;
 
