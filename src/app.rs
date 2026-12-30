@@ -9,7 +9,7 @@ use crate::image_io::{
     upload_image_texture,
 };
 use crate::state::{AppState, default_scale_markers, detect_dominant_bg, make_bg_palettes};
-use crate::ui::{SidebarAction, UiBuffers, render_bottombar, render_sidebar};
+use crate::ui::{SidebarAction, UiBuffers, floating_panel_frame, render_bottombar, render_sidebar};
 
 const DEFAULT_IMAGE_BYTES: &[u8] = include_bytes!("../assets/example_raster_plot.jpg");
 
@@ -204,14 +204,6 @@ impl PlotDigitizerApp {
             self.ui_bufs.sync_export(&mut self.state);
         }
     }
-    fn floating_panel_frame(ctx: &egui::Context) -> egui::Frame {
-        let base = ctx.style().visuals.panel_fill;
-        let fill = egui::Color32::from_rgba_unmultiplied(base.r(), base.g(), base.b(), 205);
-        egui::Frame::window(&ctx.style())
-            .fill(fill)
-            .corner_radius(8.0)
-            .inner_margin(egui::Margin::same(10))
-    }
 }
 
 impl eframe::App for PlotDigitizerApp {
@@ -231,37 +223,44 @@ impl eframe::App for PlotDigitizerApp {
             });
 
         let screen_rect = ctx.screen_rect();
-        let panel_frame = Self::floating_panel_frame(ctx);
+        let panel_frame = floating_panel_frame(ctx);
         let bottom_bar_w = 500.0_f32.min((screen_rect.width() - 20.0).max(200.0));
-        let sidebar_max_h = (screen_rect.height() - 175.0).max(140.0);
+        let sidebar_w = 244.0;
+        let sidebar_max_h = (screen_rect.height() - 80.0).max(140.0);
 
-        egui::Area::new(egui::Id::new("bottom_bar"))
-            .anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -10.0))
+        egui::Window::new("Export")
+            .id(egui::Id::new("bottom_bar"))
+            .frame(panel_frame)
+            .resizable(false)
+            .constrain_to(screen_rect)
+            .pivot(egui::Align2::CENTER_BOTTOM)
+            .default_pos(egui::pos2(screen_rect.center().x, screen_rect.max.y))
             .show(ctx, |ui| {
-                panel_frame.show(ui, |ui| {
-                    ui.set_width(bottom_bar_w);
-                    render_bottombar(
-                        ui,
-                        &mut self.state,
-                        &mut self.ui_bufs,
-                        &mut self.canvas.preview_export,
-                    );
-                });
+                ui.set_width(bottom_bar_w);
+                render_bottombar(
+                    ui,
+                    &mut self.state,
+                    &mut self.ui_bufs,
+                    &mut self.canvas.preview_export,
+                );
             });
 
-        egui::Area::new(egui::Id::new("sidebar"))
-            .anchor(egui::Align2::RIGHT_TOP, egui::vec2(-10.0, 10.0))
+        egui::Window::new("Controls")
+            .id(egui::Id::new("sidebar"))
+            .frame(panel_frame)
+            .resizable(false)
+            .constrain_to(screen_rect)
+            .pivot(egui::Align2::RIGHT_CENTER)
+            .default_pos(egui::pos2(screen_rect.max.x, screen_rect.center().y))
             .show(ctx, |ui| {
-                panel_frame.show(ui, |ui| {
-                    ui.set_width(244.0);
-                    ui.set_max_height(sidebar_max_h);
-                    match render_sidebar(ui, &mut self.state, &mut self.ui_bufs) {
-                        SidebarAction::None => {}
-                        SidebarAction::OpenImage(path) => self.load_image_file(ctx, &path),
-                        SidebarAction::PasteClipboard => self.paste_clipboard(ctx),
-                        SidebarAction::ToggleInvertBg => self.toggle_invert_bg(ctx),
-                    }
-                });
+                ui.set_width(sidebar_w);
+                ui.set_max_height(sidebar_max_h);
+                match render_sidebar(ui, &mut self.state, &mut self.ui_bufs) {
+                    SidebarAction::None => {}
+                    SidebarAction::OpenImage(path) => self.load_image_file(ctx, &path),
+                    SidebarAction::PasteClipboard => self.paste_clipboard(ctx),
+                    SidebarAction::ToggleInvertBg => self.toggle_invert_bg(ctx),
+                }
             });
     }
 }

@@ -7,6 +7,35 @@ use crate::export::{ExportFormat, export_curves, img_x_to_out_x, out_x_to_img_x}
 use crate::image_io::open_image_dialog;
 use crate::state::AppState;
 
+pub struct PanelStyle {
+    pub bg_rgba: [u8; 4],
+    pub border_rgba: [u8; 4],
+    pub border_width: f32,
+    pub corner_radius: f32,
+    pub inner_margin: i8,
+}
+
+pub const PANEL_STYLE: PanelStyle = PanelStyle {
+    bg_rgba: [72, 76, 86, 215],
+    border_rgba: [120, 126, 138, 160],
+    border_width: 1.0,
+    corner_radius: 8.0,
+    inner_margin: 10,
+};
+
+pub fn floating_panel_frame(ctx: &egui::Context) -> egui::Frame {
+    let [r, g, b, a] = PANEL_STYLE.bg_rgba;
+    let [br, bg, bb, ba] = PANEL_STYLE.border_rgba;
+    egui::Frame::window(&ctx.style())
+        .fill(egui::Color32::from_rgba_unmultiplied(r, g, b, a))
+        .stroke(egui::Stroke::new(
+            PANEL_STYLE.border_width,
+            egui::Color32::from_rgba_unmultiplied(br, bg, bb, ba),
+        ))
+        .corner_radius(PANEL_STYLE.corner_radius)
+        .inner_margin(egui::Margin::same(PANEL_STYLE.inner_margin))
+}
+
 pub struct UiBuffers {
     pub scale_bufs: [String; 4],
     pub sync_bufs: [String; 2],
