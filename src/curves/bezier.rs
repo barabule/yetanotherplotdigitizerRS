@@ -307,6 +307,7 @@ impl CubicBezierCurve {
         }
     }
 
+    #[cfg(test)]
     pub fn eval(&self, samples: usize) -> Vec<Vec2> {
         let n = samples.max(2);
         let mut buf = vec![Vec2::default(); n];

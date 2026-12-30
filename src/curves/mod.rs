@@ -214,6 +214,7 @@ impl Curve {
         }
     }
 
+    #[cfg(test)]
     pub fn eval(&self, samples: usize) -> Vec<Vec2> {
         match self {
             Self::Bezier(c) => c.eval(samples),
@@ -351,6 +352,7 @@ impl CurveData {
         self.curve.eval_into(buffer);
     }
 
+    #[cfg(test)]
     pub fn eval(&self, samples: usize) -> Vec<Vec2> {
         self.curve.eval(samples)
     }
