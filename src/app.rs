@@ -11,7 +11,7 @@ use crate::image_io::{
 use crate::state::{AppState, default_scale_markers, detect_dominant_bg, make_bg_palettes};
 use crate::ui::{SidebarAction, UiBuffers, render_bottombar, render_sidebar};
 
-const DEFAULT_IMAGE_BYTES: &[u8] = include_bytes!("../julia/assets/example_raster_plot.jpg");
+const DEFAULT_IMAGE_BYTES: &[u8] = include_bytes!("../assets/example_raster_plot.jpg");
 
 pub struct PlotDigitizerApp {
     pub state: AppState,
