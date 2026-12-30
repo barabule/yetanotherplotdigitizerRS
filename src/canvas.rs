@@ -407,7 +407,8 @@ fn draw_help_banner(painter: &egui::Painter, rect: egui::Rect) {
     let pad_y = 6.0;
     let banner_w = galley.size().x + 2.0 * pad_x;
     let banner_h = galley.size().y + 2.0 * pad_y;
-    let bx = rect.min.x + ((rect.width() - banner_w) * 0.5).max(8.0);
+    let avail_w = (rect.width() - 280.0).max(banner_w + 16.0).min(rect.width());
+    let bx = rect.min.x + ((avail_w - banner_w) * 0.5).max(8.0);
     let by = rect.min.y + 10.0;
     let banner_rect = egui::Rect::from_min_size(egui::Pos2::new(bx, by), egui::vec2(banner_w, banner_h));
     painter.rect_filled(banner_rect, 6.0, rgb_to_color32([0.08, 0.08, 0.10], 0.72));
@@ -464,7 +465,7 @@ pub fn render_canvas_contents(
     let rect = response.rect;
     let origin = rect.min;
     let painter = painter.with_clip_rect(rect);
-    painter.rect_filled(rect, 0.0, egui::Color32::from_rgb(31, 31, 36));
+    painter.rect_filled(rect, 0.0, rgb_to_color32(state.effective_bg_color(), 1.0));
 
     if let Some(tex) = texture {
         let p_min = image_to_screen(Vec2::new(0.0, 0.0), origin, state.cam_offset, state.cam_zoom);
