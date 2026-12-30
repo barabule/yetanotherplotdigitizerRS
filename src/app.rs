@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use eframe::egui;
 
+use crate::canvas::{CanvasInteraction, render_canvas_contents};
 use crate::curves::{CurveData, CurveType, Vec2, overlap_x_bounds};
 use crate::image_io::{
     DecodedImage, decode_image_bytes, load_image_from_path, open_image_dialog,
@@ -13,6 +14,7 @@ const DEFAULT_IMAGE_BYTES: &[u8] = include_bytes!("../julia/assets/example_raste
 
 pub struct PlotDigitizerApp {
     pub state: AppState,
+    pub canvas: CanvasInteraction,
     pub texture: Option<egui::TextureHandle>,
     pub last_canvas_size: egui::Vec2,
     pub needs_fit: bool,
@@ -35,6 +37,7 @@ impl PlotDigitizerApp {
         ));
         Self {
             state,
+            canvas: CanvasInteraction::new(1000),
             texture,
             last_canvas_size: egui::Vec2::ZERO,
             needs_fit: true,
@@ -151,22 +154,6 @@ impl PlotDigitizerApp {
         self.needs_fit = false;
     }
 
-    #[inline]
-    pub fn image_to_screen(&self, pt: Vec2, origin: egui::Pos2) -> egui::Pos2 {
-        egui::Pos2::new(
-            origin.x + (self.state.cam_offset.x + pt.x * self.state.cam_zoom) as f32,
-            origin.y + (self.state.cam_offset.y + pt.y * self.state.cam_zoom) as f32,
-        )
-    }
-
-    #[inline]
-    pub fn screen_to_image(&self, s_pt: egui::Pos2, origin: egui::Pos2) -> Vec2 {
-        Vec2::new(
-            (s_pt.x as f64 - origin.x as f64 - self.state.cam_offset.x) / self.state.cam_zoom,
-            (s_pt.y as f64 - origin.y as f64 - self.state.cam_offset.y) / self.state.cam_zoom,
-        )
-    }
-
     fn handle_dropped_files(&mut self, ctx: &egui::Context) {
         let dropped = ctx.input(|i| i.raw.dropped_files.clone());
         if let Some(file) = dropped.into_iter().next() {
@@ -194,55 +181,22 @@ impl PlotDigitizerApp {
         }
 
         let (response, painter) = ui.allocate_painter(canvas_size, egui::Sense::click_and_drag());
-        let rect = response.rect;
-        let origin = rect.min;
-        let painter = painter.with_clip_rect(rect);
-
-        painter.rect_filled(rect, 0.0, egui::Color32::from_rgb(31, 31, 36));
-
-        if let Some(tex) = &self.texture {
-            let p_min = self.image_to_screen(Vec2::new(0.0, 0.0), origin);
-            let p_max = self.image_to_screen(
-                Vec2::new(self.state.img_w as f64, self.state.img_h as f64),
-                origin,
-            );
-            painter.image(
-                tex.id(),
-                egui::Rect::from_min_max(p_min, p_max),
-                egui::Rect::from_min_max(egui::Pos2::ZERO, egui::Pos2::new(1.0, 1.0)),
-                egui::Color32::WHITE,
-            );
+        let res = render_canvas_contents(
+            ctx,
+            &response,
+            &painter,
+            &mut self.state,
+            &mut self.canvas,
+            self.texture.as_ref(),
+        );
+        if res.reset_fit {
+            self.fit_image_to_canvas(canvas_size);
         }
-
-        if response.hovered() {
-            let scroll_y = ctx.input(|i| i.raw_scroll_delta.y);
-            if scroll_y.abs() > 0.0 {
-                if let Some(mouse_pos) = ctx.input(|i| i.pointer.hover_pos()) {
-                    let img_before = self.screen_to_image(mouse_pos, origin);
-                    let steps = (scroll_y as f64) / 40.0;
-                    let factor = 1.12_f64.powf(steps);
-                    let new_zoom = (self.state.cam_zoom * factor).clamp(0.05, 50.0);
-                    self.state.cam_zoom = new_zoom;
-                    self.state.cam_offset = Vec2::new(
-                        mouse_pos.x as f64 - origin.x as f64 - img_before.x * new_zoom,
-                        mouse_pos.y as f64 - origin.y as f64 - img_before.y * new_zoom,
-                    );
-                }
-            }
-
-            if response.dragged_by(egui::PointerButton::Secondary) {
-                let delta = response.drag_delta();
-                self.state.cam_offset = self.state.cam_offset + Vec2::new(delta.x as f64, delta.y as f64);
-            }
-
-            let ctrl_down = ctx.input(|i| i.modifiers.ctrl || i.modifiers.command);
-            if ctrl_down && response.clicked_by(egui::PointerButton::Primary) {
-                self.fit_image_to_canvas(canvas_size);
-            }
-
-            if !ctx.wants_keyboard_input() && ctx.input(|i| i.key_pressed(egui::Key::B)) {
-                self.toggle_invert_bg(ctx);
-            }
+        if res.toggle_invert {
+            self.toggle_invert_bg(ctx);
+        }
+        if res.sync_ui_dirty {
+            self.state.clamp_sync_bounds();
         }
     }
 }

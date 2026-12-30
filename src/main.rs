@@ -1,4 +1,5 @@
 mod app;
+mod canvas;
 mod curves;
 mod export;
 mod image_io;
