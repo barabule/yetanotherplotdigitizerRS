@@ -12,6 +12,7 @@ pub struct UiBuffers {
     pub sync_bufs: [String; 2],
     pub curve_name_buf: String,
     pub last_curve_id: usize,
+    pub bottom_row_widths: [f32; 2],
 }
 
 impl UiBuffers {
@@ -39,6 +40,7 @@ impl UiBuffers {
             sync_bufs: [format_num(sx1), format_num(sx2)],
             curve_name_buf,
             last_curve_id: state.edited_curve_id,
+            bottom_row_widths: [400.0, 100.0],
         }
     }
 
@@ -367,6 +369,15 @@ pub fn render_sidebar(
     action
 }
 
+fn centered_row(ui: &mut egui::Ui, cached_width: &mut f32, add_contents: impl FnOnce(&mut egui::Ui)) {
+    let pad = ((ui.available_width() - *cached_width) * 0.5).max(0.0);
+    ui.horizontal(|ui| {
+        ui.add_space(pad);
+        let inner = ui.horizontal(add_contents);
+        *cached_width = inner.response.rect.width();
+    });
+}
+
 pub fn render_bottombar(
     ui: &mut egui::Ui,
     state: &mut AppState,
@@ -375,7 +386,8 @@ pub fn render_bottombar(
 ) {
     ui.vertical_centered(|ui| {
         ui.add_space(4.0);
-        ui.horizontal(|ui| {
+        let mut row1_w = bufs.bottom_row_widths[0];
+        centered_row(ui, &mut row1_w, |ui| {
             ui.label("Points");
             let mut n = state.num_export as i32;
             if ui
@@ -414,9 +426,11 @@ pub fn render_bottombar(
                 ui.checkbox(&mut state.export_horizontal, "Sample in X");
             }
         });
+        bufs.bottom_row_widths[0] = row1_w;
 
         ui.add_space(4.0);
-        ui.horizontal(|ui| {
+        let mut row2_w = bufs.bottom_row_widths[1];
+        centered_row(ui, &mut row2_w, |ui| {
             ui.checkbox(preview_export, "Preview");
 
             if state.sync_export {
@@ -462,6 +476,7 @@ pub fn render_bottombar(
                 }
             }
         });
+        bufs.bottom_row_widths[1] = row2_w;
 
         ui.add_space(6.0);
         if ui
