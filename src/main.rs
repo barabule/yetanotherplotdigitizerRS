@@ -1,3 +1,5 @@
+mod curves;
+
 use eframe::egui;
 
 const DEFAULT_IMAGE_BYTES: &[u8] = include_bytes!("../julia/assets/example_raster_plot.jpg");
