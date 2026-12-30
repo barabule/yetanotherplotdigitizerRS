@@ -462,8 +462,10 @@ pub fn render_bottombar(
                 }
             }
 
-            if !state.sync_export {
-                ui.add_space(16.0);
+            ui.add_space(16.0);
+            if state.sync_export {
+                ui.checkbox(&mut state.sync_single_file, "Single File");
+            } else {
                 ui.checkbox(&mut state.export_horizontal, "Sample in X");
             }
         });
@@ -545,6 +547,9 @@ fn handle_export_click(state: &mut AppState) {
             state.status_text = "Export error: Curves have no overlapping X interval".to_string();
             return;
         }
+    }
+
+    if state.sync_export && state.sync_single_file {
         let mut dialog = rfd::FileDialog::new()
             .add_filter("Export", &[state.export_format.filter_ext()])
             .set_file_name(&format!(
@@ -567,6 +572,7 @@ fn handle_export_click(state: &mut AppState) {
                 false,
                 Some((state.sync_x_img[0], state.sync_x_img[1])),
                 Some(&chosen),
+                true,
             ) {
                 Ok(()) => {
                     let name = chosen
@@ -589,6 +595,11 @@ fn handle_export_click(state: &mut AppState) {
         }
         if let Some(chosen) = dialog.pick_folder() {
             state.export_folder = Some(chosen.clone());
+            let sync_x = if state.sync_export {
+                Some((state.sync_x_img[0], state.sync_x_img[1]))
+            } else {
+                None
+            };
             match export_curves(
                 &state.all_curves,
                 &state.scale_rect,
@@ -598,8 +609,9 @@ fn handle_export_click(state: &mut AppState) {
                 state.export_format,
                 Some(&chosen),
                 state.export_horizontal,
+                sync_x,
                 None,
-                None,
+                false,
             ) {
                 Ok(()) => {
                     state.status_text = format!(

@@ -169,6 +169,7 @@ pub fn export_curves(
     sample_horizontal: bool,
     sync_x: Option<(f64, f64)>,
     sync_filename: Option<&Path>,
+    sync_single_file: bool,
 ) -> Result<(), String> {
     let ext = format.extension();
     let delim = format.delimiter();
@@ -179,65 +180,73 @@ pub fn export_curves(
         scale_rect[3].y,
     );
 
-    if let Some((x_min, x_max)) = sync_x {
+    let xs_img: Option<Vec<f64>> = sync_x.map(|(x_min, x_max)| {
         let n = n.max(2);
-        let xs_img: Vec<f64> = (0..n)
+        (0..n)
             .map(|i| x_min + (x_max - x_min) * (i as f64) / ((n - 1) as f64))
-            .collect();
+            .collect()
+    });
 
-        let ncurves = all_curves.len();
-        let mut columns: Vec<Vec<f64>> = vec![Vec::with_capacity(n); 1 + ncurves];
-        let mut header = Vec::with_capacity(1 + ncurves);
-        header.push("X".to_string());
+    if let Some(xs_img) = &xs_img {
+        if sync_single_file {
+            let n = xs_img.len();
+            let ncurves = all_curves.len();
+            let mut columns: Vec<Vec<f64>> = vec![Vec::with_capacity(n); 1 + ncurves];
+            let mut header = Vec::with_capacity(1 + ncurves);
+            header.push("X".to_string());
 
-        for (k, cd) in all_curves.iter().enumerate() {
-            let data = cd.sample_at_x(&xs_img, 20);
-            let tdata = transform_pts(&data, source, plot_range, scale_type)?;
-            if k == 0 {
-                columns[0].extend(tdata.iter().map(|r| r[0]));
-            }
-            columns[1 + k].extend(tdata.iter().map(|r| r[1]));
-            header.push(normalize_header_name(&cd.name, format));
-        }
-
-        let out_path: PathBuf = match sync_filename {
-            Some(p) => {
-                if p.extension().is_none() {
-                    let mut s = p.as_os_str().to_os_string();
-                    s.push(ext);
-                    PathBuf::from(s)
-                } else {
-                    p.to_path_buf()
+            for (k, cd) in all_curves.iter().enumerate() {
+                let mut data = cd.sample_at_x(xs_img, 20);
+                for (pt, &x) in data.iter_mut().zip(xs_img.iter()) {
+                    pt.x = x;
                 }
+                let tdata = transform_pts(&data, source, plot_range, scale_type)?;
+                if k == 0 {
+                    columns[0].extend(tdata.iter().map(|r| r[0]));
+                }
+                columns[1 + k].extend(tdata.iter().map(|r| r[1]));
+                header.push(normalize_header_name(&cd.name, format));
             }
-            None => match export_folder {
-                Some(dir) => dir.join(format!("exported_curves{ext}")),
-                None => PathBuf::from(format!("exported_curves{ext}")),
-            },
-        };
 
-        let file = File::create(&out_path)
-            .map_err(|e| format!("Failed to create {}: {e}", out_path.display()))?;
-        let mut w = BufWriter::new(file);
+            let out_path: PathBuf = match sync_filename {
+                Some(p) => {
+                    if p.extension().is_none() {
+                        let mut s = p.as_os_str().to_os_string();
+                        s.push(ext);
+                        PathBuf::from(s)
+                    } else {
+                        p.to_path_buf()
+                    }
+                }
+                None => match export_folder {
+                    Some(dir) => dir.join(format!("exported_curves{ext}")),
+                    None => PathBuf::from(format!("exported_curves{ext}")),
+                },
+            };
 
-        for (i, h) in header.iter().enumerate() {
-            if i > 0 {
-                write!(w, "{delim}").map_err(|e| e.to_string())?;
-            }
-            write!(w, "{h}").map_err(|e| e.to_string())?;
-        }
-        writeln!(w).map_err(|e| e.to_string())?;
+            let file = File::create(&out_path)
+                .map_err(|e| format!("Failed to create {}: {e}", out_path.display()))?;
+            let mut w = BufWriter::new(file);
 
-        for row in 0..n {
-            for col in 0..(1 + ncurves) {
-                if col > 0 {
+            for (i, h) in header.iter().enumerate() {
+                if i > 0 {
                     write!(w, "{delim}").map_err(|e| e.to_string())?;
                 }
-                write!(w, "{}", columns[col][row]).map_err(|e| e.to_string())?;
+                write!(w, "{h}").map_err(|e| e.to_string())?;
             }
             writeln!(w).map_err(|e| e.to_string())?;
+
+            for row in 0..n {
+                for col in 0..(1 + ncurves) {
+                    if col > 0 {
+                        write!(w, "{delim}").map_err(|e| e.to_string())?;
+                    }
+                    write!(w, "{}", columns[col][row]).map_err(|e| e.to_string())?;
+                }
+                writeln!(w).map_err(|e| e.to_string())?;
+            }
+            return Ok(());
         }
-        return Ok(());
     }
 
     for cd in all_curves {
@@ -246,7 +255,16 @@ pub fn export_curves(
             Some(dir) => dir.join(filename),
             None => PathBuf::from(filename),
         };
-        let data = cd.sample(n, !sample_horizontal, 100);
+        let data = match &xs_img {
+            Some(xs) => {
+                let mut pts = cd.sample_at_x(xs, 20);
+                for (pt, &x) in pts.iter_mut().zip(xs.iter()) {
+                    pt.x = x;
+                }
+                pts
+            }
+            None => cd.sample(n, !sample_horizontal, 100),
+        };
         let tdata = transform_pts(&data, source, plot_range, scale_type)?;
 
         let file = File::create(&out_path)
@@ -343,6 +361,7 @@ mod tests {
             false,
             None,
             None,
+            false,
         )
         .unwrap();
         assert!(dir.join("out_curve.csv").is_file());
@@ -369,6 +388,7 @@ mod tests {
             false,
             Some((lo + 0.5, hi - 0.5)),
             None,
+            true,
         )
         .unwrap();
         let csv_content = fs::read_to_string(dir.join("exported_curves.csv")).unwrap();
@@ -388,6 +408,7 @@ mod tests {
             false,
             Some((lo + 0.5, hi - 0.5)),
             None,
+            true,
         )
         .unwrap();
         let txt_content = fs::read_to_string(dir.join("exported_curves.txt")).unwrap();
@@ -397,7 +418,7 @@ mod tests {
 
         let custom_fn = dir.join("my_sync_out");
         export_curves(
-            &[cd1, cd2],
+            &[cd1.clone(), cd2.clone()],
             &sr_sync,
             [0.0, 100.0, 0.0, 10.0],
             [ScaleType::Linear, ScaleType::Linear],
@@ -407,9 +428,38 @@ mod tests {
             false,
             Some((lo + 0.5, hi - 0.5)),
             Some(&custom_fn),
+            true,
         )
         .unwrap();
         assert!(dir.join("my_sync_out.csv").is_file());
+
+        let multi_dir = dir.join("sync_multi");
+        fs::create_dir_all(&multi_dir).unwrap();
+        export_curves(
+            &[cd1, cd2],
+            &sr_sync,
+            [0.0, 100.0, 0.0, 10.0],
+            [ScaleType::Linear, ScaleType::Linear],
+            6,
+            ExportFormat::Csv,
+            Some(&multi_dir),
+            false,
+            Some((lo + 0.5, hi - 0.5)),
+            None,
+            false,
+        )
+        .unwrap();
+        let f1 = fs::read_to_string(multi_dir.join("Curve 1.csv")).unwrap();
+        let f2 = fs::read_to_string(multi_dir.join("Curve  2.csv")).unwrap();
+        let rows1: Vec<&str> = f1.lines().collect();
+        let rows2: Vec<&str> = f2.lines().collect();
+        assert_eq!(rows1.len(), 6);
+        assert_eq!(rows2.len(), 6);
+        for (r1, r2) in rows1.iter().zip(rows2.iter()) {
+            let x1 = r1.split(',').next().unwrap();
+            let x2 = r2.split(',').next().unwrap();
+            assert_eq!(x1, x2);
+        }
 
         let _ = fs::remove_dir_all(&dir);
     }
